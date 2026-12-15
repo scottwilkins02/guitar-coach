@@ -28,6 +28,10 @@ body{overscroll-behavior-y:none}
 .rw-loop[open]{display:flex;flex-direction:column;gap:10px}
 .rw-lsel{display:grid;grid-template-columns:auto 1fr;gap:8px 10px;align-items:center}
 .rw-lsel select{min-height:44px;font-size:16px;min-width:0;width:100%}
+.rw-lad{display:flex;flex-direction:column;gap:8px;padding:12px 14px;border:2px solid #f0a640;border-radius:10px;background:var(--panel)}
+.rw-steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+.rw-steps li{text-align:center;font:700 12px/1.2 var(--fm);padding:7px 2px;border-radius:6px;background:var(--panel2);color:var(--muted)}
+.rw-steps li.on{background:#f0a640;color:#111}.rw-steps li.done{color:var(--ink);background:transparent;border:1px solid var(--line)}
 </style>
 </head><body>
 <div id="splash" aria-hidden="true"><div><img src="icon-512.png" alt=""><b>Guitar Coach</b><span>Mic edition</span></div></div>
@@ -3077,7 +3081,7 @@ function rwFull(){return RW.li>=RW.lvls.length-1}
 function rwPG(p){const P=RW.pg[p];return P&&P.ns===RW.ns?P:{gs:RW.gs,show:RW.show,li:RW.li,ns:RW.ns}}
 
 function rwGet(id){return (data.rway||{})[id]||{}}
-function rwSet(id,o){if(RW.drill||RW.lp)return;data.rway=Object.assign({},data.rway||{},{[id]:Object.assign({},rwGet(id),o)});Store.save()}
+function rwSet(id,o){if(RW.drill||RW.lp||RW.lad)return;data.rway=Object.assign({},data.rway||{},{[id]:Object.assign({},rwGet(id),o)});Store.save()}
 function rwStars(p){return p>=.92?3:p>=.8?2:p>=.6?1:0}
 function rwStarStr(n){return '★'.repeat(n)+'☆'.repeat(3-n)}
 function rwHasBand(r){return !!((r.song&&SONGS.find(x=>x.id===r.song))||r.backing)}
@@ -3085,17 +3089,17 @@ function rwMicOK(){return !inClaude()&&!!(navigator.mediaDevices&&navigator.medi
 function rwNoteName(n){return RW_STR[n.s]+n.f+(/^b/.test(n.tech)?' bend':'')}
 
 function rwOpen(id){const r=allRiffs().find(x=>x.id===id)||curRiff();Player.stop();
-  RW.r=r;RW.base=null;RW.drill=null;RW.lp=null;RW.pos=0;RW.paused=false;RW.guide=true;RW.la=0;RW.lb=null;RW.spots=[];RW.fixed='';RW.open=true;rwPrep(r);const m=rwGet(r.id),tgt=riffTarget(r);
+  RW.r=r;RW.base=null;RW.drill=null;RW.lp=null;RW.lad=null;RW.hideNotes=false;RW.pos=0;RW.paused=false;RW.guide=true;RW.la=0;RW.lb=null;RW.spots=[];RW.fixed='';RW.open=true;rwPrep(r);const m=rwGet(r.id),tgt=riffTarget(r);
   RW.li=typeof m.lvl==='number'?m.lvl:0;rwApplyLevel();
   RW.bpm=m.bpm||Math.max(40,Math.round(tgt*.6));if(!rwMicOK())RW.mode='watch';
   RW.band=RW.band&&rwHasBand(r);RW.sum=null;RW.pass=[];RW.jd={};RW.fx=[];RW.pts=0;RW.streak=0;RW.msg='';RW.curG=-2;
   const el=$('#rw');el.hidden=false;document.body.classList.add('rw-on');
   if(!RW.neck)RW.neck=new Neck($('#rw-neck'),{frets:17});
   rwTitle();rwNeckMarks();rwSize();rwCtl();rwScore();cancelAnimationFrame(RW.raf);RW.raf=requestAnimationFrame(rwFrame);$('#rw').scrollTop=0}
-function rwTitle(){$('#rw-title').innerHTML=`<span class="eyebrow">${RW.drill?'Fix-it drill':RW.lp?'Looping a part':'Runway'}</span><b>${esc(RW.drill?(RW.base.name+' · spot '+(RW.drill.i+1)):RW.lp?(RW.base.name+' · '+RW.lp.label):RW.r.name)}</b>`}
+function rwTitle(){$('#rw-title').innerHTML=`<span class="eyebrow">${RW.lad?'Solo ladder':RW.drill?'Fix-it drill':RW.lp?'Looping a part':'Runway'}</span><b>${esc(RW.lad?(RW.lad.base.name+' · bars 1–'+RW.lad.bars):RW.drill?(RW.base.name+' · spot '+(RW.drill.i+1)):RW.lp?(RW.base.name+' · '+RW.lp.label):RW.r.name)}</b>`}
 function rwNeckMarks(){const r=RW.r;RW.neck.set(r.ev.map(([s,f],i)=>({s,f,label:RW.ns[i].fin||'○',cls:'fin'+RW.ns[i].fin})).filter((m,i,a)=>a.findIndex(x=>x.s===m.s&&x.f===m.f)===i));
   const fr=r.ev.map(e=>e[1]).filter(f=>f>0);RW.neck.scrollTo(fr.length?(Math.min(...fr)+Math.max(...fr))/2:0)}
-function rwClose(){rwStop(true);RW.open=false;sessionOff();if(RW.drill)rwEndDrill(false);if(RW.lp)rwEndLoop();RW.open=false;$('#rw').hidden=true;document.body.classList.remove('rw-on');if(TAB==='riffs')renderRiffs()}
+function rwClose(){rwStop(true);if(RW.lad)rwLadExit();RW.open=false;sessionOff();if(RW.drill)rwEndDrill(false);if(RW.lp)rwEndLoop();RW.open=false;$('#rw').hidden=true;document.body.classList.remove('rw-on');if(TAB==='riffs')renderRiffs()}
 function rwSize(){const c=$('#rw-c');if(!c)return;const w=c.parentElement.clientWidth||360,dpr=Math.min(3,window.devicePixelRatio||1);
   c.style.width=w+'px';c.style.height=RW_H+'px';c.width=Math.round(w*dpr);c.height=Math.round(RW_H*dpr);RW.W=w;RW.cv=c.getContext('2d');RW.cv.setTransform(dpr,0,0,dpr,0,0)}
 
@@ -3118,7 +3122,7 @@ function rwDraw(B){const x=RW.cv;if(!x)return;const W=RW.W,ppb=RW.ppb,L=RW.L,now
     if(P.show&&P.show.size<RW.ns.length){x.globalAlpha=.45;RW.ns.forEach((n,k)=>{if(P.show.has(k))return;const X=bx(p*L+n.at);if(X<-20||X>W+20)return;const y=rwY(n.s);
       x.beginPath();x.arc(X,y,8,0,7);x.fillStyle='#141517';x.fill();x.lineWidth=1.5;x.strokeStyle='#9aa0a6';x.setLineDash([3,3]);x.stroke();x.setLineDash([]);
       x.fillStyle='#9aa0a6';x.font='700 9px system-ui,sans-serif';x.fillText(String(n.f),X,y+.5)});x.globalAlpha=1}
-    P.gs.forEach((g,gi)=>{const X=bx(p*L+g.at);if(X<-40||X>W+60)return;const v=RW.jd[p+':'+gi];
+    P.gs.forEach((g,gi)=>{const X=bx(p*L+g.at);if(X<-40||X>W+60)return;const v=RW.jd[p+':'+gi];if(RW.hideNotes&&!v&&X>RW_HIT-16)return;
       g.idx.forEach(k=>{const n=RW.ns[k],y=rwY(n.s),col=rhy?'#9aa0a6':FCOL[n.fin];const end=X+Math.max(0,n.len*ppb-14);
         x.globalAlpha=v&&v.st==='miss'?.35:1;
         if(n.len>=.5&&!g.up){x.strokeStyle=col;x.lineWidth=3;x.beginPath();x.moveTo(X+11,y);x.lineTo(end,y);x.stroke()}
@@ -3137,6 +3141,7 @@ function rwDraw(B){const x=RW.cv;if(!x)return;const W=RW.W,ppb=RW.ppb,L=RW.L,now
         if(v){if(v.st==='perfect'||v.st==='good'||v.st==='bend'){fill=col;txt='#111'}else if(v.st==='miss'){stroke='#666';txt='#888'}else if(v.st==='wrong'){stroke='#ff5d5d'}}
         x.beginPath();x.arc(X,y,r,0,7);x.fillStyle=fill;x.fill();x.lineWidth=near?3.5:2.5;x.strokeStyle=stroke;x.stroke();
         x.fillStyle=txt;x.font=`800 ${n.f>9&&!rhy?11:12}px system-ui,sans-serif`;x.fillText(rhy?'✕':String(n.f),X,y+.5)})})}
+  if(RW.hideNotes){x.fillStyle='rgba(240,166,64,.9)';x.font='800 11px system-ui,sans-serif';x.textAlign='left';x.fillText('NOTES HIDDEN · PLAY FROM MEMORY',RW_HIT+18,12);x.textAlign='center'}
   RW_STR.forEach((l,s)=>{const y=rwY(s);x.beginPath();x.arc(RW_HIT,y,9.5,0,7);x.fillStyle='#141517';x.fill();x.strokeStyle='#d9dde2';x.lineWidth=1.5;x.stroke();
     x.fillStyle='#d9dde2';x.font='700 10px system-ui,sans-serif';x.fillText(l,RW_HIT,y+.5)});
   if(RW.run&&B<0&&B>-4.2&&RW.mode!=='wait'){x.fillStyle='rgba(255,255,255,.9)';x.font='800 34px system-ui,sans-serif';x.fillText(String(Math.min(4,Math.floor(B+4)+1)),W/2,RW_H/2)}
@@ -3196,6 +3201,7 @@ function rwPassDone(p){RW.lastPass=p;const P=rwPG(p);const n=P.gs.filter((g,gi)=
   const fails=P.gs.map((g,gi)=>{const v=RW.jd[p+':'+gi];return !v||!(v.st==='perfect'||v.st==='good'||v.st==='skip')});
   const rec={p,pct,stars,bpm,c,med:Math.round(med),spr:Math.round(spr),out,fails,gs:P.gs,li:P.li,full,mode:RW.mode,extra:RW.extra};RW.extra=0;
   RW.pass.push(rec);
+  if(RW.lad){rwLadPass(rec);return}
   // fix-it drill: three clean runs in a row and the spot is fixed
   if(RW.lp){rwCtl();return}
   if(RW.drill){const d=RW.drill;const clean=!fails.some(Boolean);d.clean=clean?d.clean+1:0;rwFx(clean?`Clean ${d.clean} of 3`:'Again',clean?'#7CFC9A':'#f2c531',5);
@@ -3225,8 +3231,54 @@ function rwFindSpots(){const ps=RW.pass.filter(x=>x.mode==='score'&&x.li===RW.li
   order.forEach(o=>{const a=Math.max(0,o.gi-1),b=Math.min(gs.length-1,o.gi+1);const s=spots.find(x=>!(b<x.a||a>x.b));
     if(s){s.a=Math.min(s.a,a);s.b=Math.max(s.b,b);s.c+=o.c;s.hit.push(o.gi)}else if(spots.length<3)spots.push({a,b,c:o.c,hit:[o.gi],runs:ps.length})});
   spots.forEach(s=>{s.gs=gs;s.label=s.hit.sort((x,y)=>x-y).map(gi=>gs[gi].idx.map(k=>rwNoteName(RW.ns[k])).join(' + ')).join(', ')});return spots}
+/* ---------- solo ladder: learn a solo in chunks, guided -> reading -> memory -> backing, then add bars ---------- */
+const RW_LAD=[
+  {k:'guided',name:'Guided',guide:true,hide:false,band:false,start:50,cap:50,drop:false,desc:'Play along while the app plays the notes, reading the runway. 5 clean runs in a row at 50% moves you on. Tap − if you need it slower.'},
+  {k:'reading',name:'Reading',guide:true,hide:false,band:false,start:55,cap:75,drop:false,desc:'Still reading, guide still playing. Every 5 clean runs in a row adds 5% speed, up to 75%.'},
+  {k:'memory',name:'Memory',guide:true,hide:true,band:false,start:65,cap:75,drop:true,desc:'The notes stay hidden until you play them, so it comes from memory. 5 clean in a row adds 5%, 3 missed runs in a row drops 5%. Goal 75%.'},
+  {k:'backing',name:'Backing',guide:false,hide:true,band:true,start:70,cap:80,drop:true,desc:'Guide notes off, band backing on when the song has one, notes hidden. Same rules, goal 80%. Pass this and the next 2 bars are added.'}];
+const RW_LAD_CLEAN=5,RW_LAD_FAIL=3,RW_LAD_STEP=5,RW_LAD_BARS=2;
+function rwLadSave(){const L=RW.lad;if(!L)return;const id=L.base.id;data.rway=Object.assign({},data.rway||{},{[id]:Object.assign({},rwGet(id),{lad:{bars:L.bars,st:L.st,pct:L.pct,done:!!L.done}})});Store.save()}
+function rwLadBpm(){const L=RW.lad;RW.bpm=Math.max(30,Math.min(240,Math.round(riffTarget(L.base)*L.pct/100)))}
+function rwLadBuild(){const L=RW.lad,base=L.base;RW.r=base;rwPrep(base);RW.li=RW.lvls.length-1;rwApplyLevel();
+  const total=Math.max(1,Math.ceil((RW.total-1e-6)/4));L.total=total;L.bars=Math.max(1,Math.min(L.bars,total));
+  let gs=RW.gs.filter(g=>g.at<L.bars*4-1e-6);while(!gs.length&&L.bars<total){L.bars+=RW_LAD_BARS;gs=RW.gs.filter(g=>g.at<L.bars*4-1e-6)}
+  L.whole=L.bars>=total;
+  if(!L.whole){const sub=rwSub(gs);const lg=gs[gs.length-1];sub.ev[sub.ev.length-1][2]=Math.max(.25,L.bars*4-lg.at);
+    RW.r=Object.assign({},base,{ev:sub.ev});rwPrep(RW.r,sub.fins);RW.lvls=[{k:2,name:RW_LV[2],set:RW.gsAll}];RW.li=0;rwApplyLevel()}
+  RW.hideNotes=RW_LAD[L.st].hide;RW.mode='score';RW.pos=0;RW.paused=false;rwLadBpm();rwTitle();rwNeckMarks()}
+function rwLadStart(){if(RW.drill)rwEndDrill(false);if(RW.lp)rwEndLoop();rwStop(true);const base=RW.r,sv=rwGet(base.id).lad||{};
+  RW.lad={base,bars:sv.done?RW_LAD_BARS:(sv.bars||RW_LAD_BARS),st:sv.done?0:(sv.st||0),pct:sv.done?RW_LAD[0].start:(sv.pct||RW_LAD[0].start),done:false,clean:0,fail:0,li:RW.li};
+  RW.ladPhones=data.ladPhones!==false;rwLadBuild();RW.sum=null;RW.pass=[];RW.jd={};rwCtl();rwScore()}
+function rwLadExit(){const L=RW.lad;if(!L)return;rwStop(true);RW.lad=null;RW.hideNotes=false;RW.r=L.base;rwPrep(RW.r);RW.li=L.li;rwApplyLevel();
+  const m=rwGet(RW.r.id);RW.bpm=m.bpm||RW.bpm;RW.pass=[];RW.sum=null;RW.jd={};RW.curG=-2;rwTitle();rwNeckMarks();rwCtl();rwScore()}
+function rwRestartPlayer(){if(!RW.run||RW.mode==='wait')return;const seq=rwBuildSeq(RW.r);RW.L=seq.beats;RW.segs=[];RW.pg=[];RW.jd={};RW.lastPass=-1;RW.bw=null;RW.curG=-2;RW.from0=0;
+  Player.onStop=null;Player.start(seq,{bpm:RW.bpm,loop:true,click:true,owner:'rway',onStop:()=>{if(RW.run)rwStop()}})}
+function rwLadPass(rec){const L=RW.lad,cfg=RW_LAD[L.st];if(rec.bpm!==RW.bpm){rwCtl();return}
+  const clean=!rec.fails.some(Boolean);if(clean){L.clean++;L.fail=0}else{L.fail++;L.clean=0}
+  rwFx(clean?`Clean ${L.clean} of ${RW_LAD_CLEAN}`:cfg.drop?`Missed ${L.fail} of ${RW_LAD_FAIL}`:'Again',clean?'#7CFC9A':'#f2c531',5);
+  let change=false;
+  if(cfg.drop&&L.fail>=RW_LAD_FAIL){L.fail=0;if(L.pct>30){L.pct=Math.max(30,L.pct-RW_LAD_STEP);rwLadBpm();Player.setBpm(RW.bpm);toast(`Dropping back to ${L.pct}% (${RW.bpm} bpm)`)}}
+  if(L.clean>=RW_LAD_CLEAN){L.clean=0;
+    if(L.pct<cfg.cap){L.pct=Math.min(cfg.cap,L.pct+RW_LAD_STEP);rwLadBpm();Player.setBpm(RW.bpm);toast(`Speed up: ${L.pct}% (${RW.bpm} bpm)`)}
+    else if(L.st<RW_LAD.length-1){L.st++;const nc=RW_LAD[L.st];L.pct=Math.max(nc.start,Math.min(L.pct,nc.cap));L.fail=0;rwLadBpm();RW.hideNotes=nc.hide;change=true;
+      celebrate({size:'small',kicker:'Solo ladder',title:`${nc.name} stage`,sub:`Bars 1–${L.bars} · ${nc.desc.split('. ')[0]}.`,icon:'↑'})}
+    else if(!L.whole){L.bars=Math.min(L.total,L.bars+RW_LAD_BARS);L.st=0;L.pct=RW_LAD[0].start;L.fail=0;
+      celebrate({size:'small',kicker:'Solo ladder',title:`Bars 1–${L.bars}`,sub:'Two more bars added. Back to Guided at 50%.',icon:'+'});rwLadBuild();change=true}
+    else{L.done=true;rwLadSave();celebrate({size:'big',kicker:'Solo ladder',title:'Learnt from memory',sub:`The whole of ${L.base.name} from memory at ${L.pct}%. Use the speed ladder in Score to push to full speed.`,icon:'★'});
+      setTimeout(()=>{rwLadExit()},600);return}}
+  rwLadSave();
+  if(change){rwRestartPlayer();rwScore()}
+  rwCtl()}
+function rwBuildSeq(r){const lad=RW.lad&&RW_LAD[RW.lad.st];
+  const band=lad?(lad.band&&rwHasBand(RW.lad.base)):(RW.band&&rwHasBand(r)&&!RW.drill&&!RW.lp);
+  const seq=band?riffSeqAlong(r):riffSeq({ev:r.ev});
+  const guide=lad?(lad.guide&&RW.ladPhones):(RW.mode==='watch'&&RW.guide);
+  if(!guide)seq.events.forEach(e=>{if(!e.bk)e.notes=null});
+  else if(!lad&&!rwFull())seq.events.forEach(e=>{if(!e.bk&&e.idx!=null&&!RW.show.has(e.idx))e.notes=null});
+  return seq}
 function rwSaveBpm(){const id=(RW.base||RW.r).id;data.rway=Object.assign({},data.rway||{},{[id]:Object.assign({},rwGet(id),{bpm:RW.bpm})});Store.save()}
-function rwSetBpm(v){v=Math.round(+v);if(!isFinite(v))return;RW.bpm=Math.max(30,Math.min(240,v));if(!RW.drill)rwSaveBpm();if(RW.run&&RW.mode!=='wait')Player.setBpm(RW.bpm)}
+function rwSetBpm(v){v=Math.round(+v);if(!isFinite(v))return;RW.bpm=Math.max(30,Math.min(240,v));if(RW.lad){RW.lad.pct=Math.max(10,Math.round(RW.bpm/riffTarget(RW.lad.base)*100));RW.lad.clean=0;RW.lad.fail=0;rwLadSave()}else if(!RW.drill)rwSaveBpm();if(RW.run&&RW.mode!=='wait')Player.setBpm(RW.bpm)}
 /* ---------- loop a part: pick a start and end note and the runway repeats just that ---------- */
 function rwGLabel(g,k){const b=Math.floor(g.at/4)+1,bt=Math.round((g.at%4+1)*100)/100;return `${k+1}. ${g.idx.map(i=>rwNoteName(RW.ns[i])).join(' + ')} · bar ${b}, beat ${bt}`}
 function rwSub(gs){const base=RW.r;const idx=[];gs.forEach(g=>g.idx.forEach(k=>idx.push(k)));const keep=new Set(idx);
@@ -3271,7 +3323,7 @@ function rwNeckSync(B){if(!RW.run||!RW.neck)return;const L=RW.L;const rel=((B%L)
   const key=p+':'+gi;if(key===RW.curG)return;RW.curG=key;const g=gs[gi],nx=gs[(gi+1)%gs.length];if(!g)return;
   RW.neck.active(g.idx.map(k=>[RW.ns[k].s,RW.ns[k].f]),nx.idx.map(k=>[RW.ns[k].s,RW.ns[k].f]))}
 
-async function rwStart(resume){if(RW.run)return;sessionOn();RW.wd=null;RW.stall=false;const r=RW.r;if(!resume){RW.sum=null;RW.pass=[];RW.pts=0;RW.streak=0}RW.paused=false;RW.jd={};RW.fx=[];RW.segs=[];RW.pg=[];RW.lastPass=-1;RW.bw=null;RW.curG=-2;RW.extra=0;RW.fixed='';
+async function rwStart(resume){if(RW.run)return;if(RW.lad){RW.mode='score';RW.pos=0}sessionOn();RW.wd=null;RW.stall=false;const r=RW.r;if(!resume){RW.sum=null;RW.pass=[];RW.pts=0;RW.streak=0}RW.paused=false;RW.jd={};RW.fx=[];RW.segs=[];RW.pg=[];RW.lastPass=-1;RW.bw=null;RW.curG=-2;RW.extra=0;RW.fixed='';
   audio();
   if(RW.mode!=='watch'){RW.msg='Starting the microphone…';rwCtl();
     if(!await micStart()){RW.msg=micErrText();RW.mode='watch';rwCtl();return}
@@ -3280,14 +3332,12 @@ async function rwStart(resume){if(RW.run)return;sessionOn();RW.wd=null;RW.stall=
   if(RW.mode==='wait'){RW.L=Math.max(1,Math.ceil(RW.total-1e-6));const from=rwFrom();let gi=RW.gs.findIndex(g=>g.at>=from-1e-6);let pass=0;if(gi<0){gi=0;pass=1}
     RW.gs.forEach((g,k)=>{if(pass===0&&k<gi)RW.jd['0:'+k]={st:'skip',fin:true}});
     RW.w={B:pass*RW.L+RW.gs[gi].at-2,last:performance.now(),gi,pass,tries:0,played:false};RW.run=true;sessionOn();rwCtl();return}
-  const seq=RW.band&&rwHasBand(r)&&!RW.drill&&!RW.lp?riffSeqAlong(r):riffSeq({ev:r.ev});
-  if(RW.mode!=='watch'||!RW.guide)seq.events.forEach(e=>{if(!e.bk)e.notes=null});
-  else if(!rwFull())seq.events.forEach(e=>{if(!e.bk&&e.idx!=null&&!RW.show.has(e.idx))e.notes=null});
+  const seq=rwBuildSeq(r);
   RW.L=seq.beats;RW.run=true;const from=rwFrom();RW.from0=from;
   if(from>0)RW.gs.forEach((g,k)=>{if(g.at<from-1e-6)RW.jd['0:'+k]={st:'skip',fin:true}});
   Player.start(seq,{bpm:RW.bpm,loop:true,click:true,owner:'rway',from,onStop:()=>{if(RW.run)rwStop()}});
   rwCtl()}
-function rwLoopLen(){if(RW.mode==='wait')return Math.max(1,Math.ceil(RW.total-1e-6));const r=RW.r;return (RW.band&&rwHasBand(r)&&!RW.drill&&!RW.lp?riffSeqAlong(r):riffSeq({ev:r.ev})).beats}
+function rwLoopLen(){if(RW.mode==='wait')return Math.max(1,Math.ceil(RW.total-1e-6));return rwBuildSeq(RW.r).beats}
 function rwFrom(){const L=rwLoopLen();const p=RW.pos||0;return p>0&&p<L?p:0}
 function rwPosLabel(p){const b=Math.floor(p/4)+1,bt=Math.round((p%4+1)*100)/100;return `bar ${b}, beat ${bt}`}
 function rwSnap(p){const L=rwLoopLen();p=((p%L)+L)%L;let best=0,bd=1e9;RW.gs.forEach(g=>{const d=Math.min(Math.abs(g.at-p),L-Math.abs(g.at-p));if(d<bd){bd=d;best=g.at}});return best}
@@ -3296,7 +3346,7 @@ function rwPause(){if(!RW.run)return;const L=RW.L||rwLoopLen();
   else{const B=rwBeat(AC.currentTime).B;if(B>=(RW.from0||0)){const rel=((B%L)+L)%L;let at=0;RW.gs.forEach(g=>{if(g.at<=rel+.05)at=g.at});RW.pos=at}}
   rwStop(true);RW.paused=true;rwCtl()}
 function rwSummary(){if(!RW.pass.length)return;const best=RW.pass.slice().sort((a,b)=>b.pct-a.pct||b.bpm-a.bpm)[0];RW.sum=best;
-  if(RW.mode==='score'&&!RW.drill&&!RW.lp){RW.spots=rwFindSpots();
+  if(RW.mode==='score'&&!RW.drill&&!RW.lp&&!RW.lad){RW.spots=rwFindSpots();
     if(best.full){const ok=best.c.perfect+best.c.good+best.c.bend;data.checks=(data.checks||[]).concat([{d:today(),i:'riff:'+RW.r.id,bpm:best.bpm,hit:ok,n:best.gs.length,med:best.med||0,spr:best.spr||0}]).slice(-300);Store.save()}}}
 function rwStop(silent){RW.paused=false;const was=RW.run;RW.run=false;if(Player.on&&Player.owner==='rway')Player.stop();
   MIC.noteSubs.delete(rwMicNote);MIC.frameSubs.delete(rwMicFrame);MIC.onsetSubs.delete(rwOnset);if(MIC.on)micStop();RW.bw=null;
@@ -3328,15 +3378,28 @@ function rwCtl(){const el=$('#rw-ctl');if(!el||!RW.r)return;const r=RW.r,tgt=rif
     rhythm:'Rhythm first. Rest your fretting hand lightly across the strings so they’re muted, and pick the riff’s rhythm on the strings shown. The mic only checks your timing. Get 3 stars here, then add the notes in Score.',
     wait:'The notes stop at the orange line until you play the right one. Learn the shapes here before playing in time.'+(mic?'':' Tap the runway to move on.'),
     watch:'The app plays the riff while the notes travel to the line. Watch the colours: they tell you which finger to use.'}[RW.mode];
-  const last=RW.pass[RW.pass.length-1],d=RW.drill;
-  const lvlSeg=RW.lvls.length>1&&!d?`<div><p class="lab" style="margin:0 0 4px">Notes</p><div class="seg" data-g="rwlvl">${RW.lvls.map((L,i)=>`<button data-v="${i}" aria-pressed="${RW.li===i}">${L.name}</button>`).join('')}</div>
+  const last=RW.pass[RW.pass.length-1],d=RW.drill,LD=RW.lad;
+  {const nk=$('#rw-neck'),ky=$('.rw-key');if(nk)nk.style.display=RW.hideNotes?'none':'';if(ky)ky.style.display=RW.hideNotes?'none':''}
+  const ladHTML=LD?(()=>{const c=RW_LAD[LD.st];return `<div class="rw-lad"><p class="eyebrow" style="margin:0">Solo ladder · bars 1–${LD.bars} of ${LD.total}</p>
+     <ol class="rw-steps">${RW_LAD.map((x,i)=>`<li class="${i<LD.st?'done':i===LD.st?'on':''}">${i<LD.st?'✓ ':''}${x.name}</li>`).join('')}</ol>
+     <p style="margin:0"><b>${c.name}.</b> ${c.desc}</p>
+     <p class="small" style="margin:0">Speed <b>${LD.pct}%</b> (${RW.bpm} bpm) · goal ${c.cap}% · clean runs in a row <b>${LD.clean} of ${RW_LAD_CLEAN}</b>${c.drop?` · missed runs in a row ${LD.fail} of ${RW_LAD_FAIL}`:''}</p>
+     ${c.guide?`<button class="chip" data-rw="phones" aria-pressed="${RW.ladPhones}" style="align-self:start">${RW.ladPhones?'Guide notes on: wear headphones':'Guide notes off (no headphones)'}</button>
+       <p class="small muted" style="margin:0">${RW.ladPhones?'With the guide on, the phone speaker would let the mic hear the app instead of you, so use headphones.':'Turn the guide on when you have headphones in.'}</p>`:''}
+     <button class="btn small ghost" data-rw="ladexit" style="align-self:start">Leave the ladder</button></div>`})()
+    :(!d&&!RW.lp)?(()=>{const sv=rwGet(r.id).lad;return `<details class="rw-loop rw-ladin"><summary>Solo ladder: learn it in stages</summary>
+      <p class="small" style="margin:0">Learn a solo a few bars at a time: <b>Guided</b> at 50% with the app playing along, <b>Reading</b> up to 75%, <b>Memory</b> with the notes hidden, then <b>Backing</b> with the band up to 80%. Each stage needs 5 clean runs in a row; in Memory and Backing 3 missed runs in a row drops the speed 5%. Then 2 more bars are added and you start again.</p>
+      ${sv?`<p class="small muted" style="margin:0">${sv.done?'You finished the ladder for this riff. Starting again resets it.':`Saved: bars 1–${sv.bars} · ${RW_LAD[sv.st||0].name} · ${sv.pct}%.`}</p>`:''}
+      <button class="btn small pri" data-rw="ladgo">${sv&&!sv.done?'Continue the solo ladder':'Start the solo ladder'}</button></details>`})():'';
+  const lvlSeg=RW.lvls.length>1&&!d&&!LD?`<div><p class="lab" style="margin:0 0 4px">Notes</p><div class="seg" data-g="rwlvl">${RW.lvls.map((L,i)=>`<button data-v="${i}" aria-pressed="${RW.li===i}">${L.name}</button>`).join('')}</div>
     <p class="small muted" style="margin:4px 0 0">${rwFull()?'Every note in the riff.':(RW.li===0?'Only the notes on the beat, so you play in time from the start.':'The beat notes plus the half-beat notes.')+` Showing ${RW.show.size} of ${RW.ns.length} notes; the faint dashed circles are the ones left out. Choose Full riff to see and hear them all.`}${RW.ladder&&!rwFull()&&RW.mode==='score'?' 3 stars adds more notes.':''}</p></div>`:'';
   el.innerHTML=`${mic?'':`<p class="small fb">Scoring needs the microphone, which only works in the home-screen app. <a href="${MIC_URL}" target="_blank" rel="noopener">Open the mic edition</a>. You can still watch here.</p>`}
    ${d?`<div class="rw-drill"><p class="eyebrow" style="margin:0">Fix-it drill</p><p style="margin:4px 0"><b>${esc(d.label)}</b> with the notes either side, on a loop.</p>
      <p class="small" style="margin:0">Clean runs in a row: <b>${d.clean} of 3</b>. Any miss or wrong note resets the count.</p>
      <button class="btn small ghost" data-rw="exitdrill" style="margin-top:8px">Back to the full riff</button></div>`:''}
    ${RW.fixed&&!d?`<p class="small fb ok">${esc(RW.fixed)}</p>`:''}
-   ${d?'':`<div class="seg" data-g="rwmode">${modes.map(([k,l])=>`<button data-v="${k}" aria-pressed="${RW.mode===k}" ${!mic&&k!=='watch'?'disabled':''}>${l}</button>`).join('')}</div>
+   ${ladHTML}
+   ${d||LD?'':`<div class="seg" data-g="rwmode">${modes.map(([k,l])=>`<button data-v="${k}" aria-pressed="${RW.mode===k}" ${!mic&&k!=='watch'?'disabled':''}>${l}</button>`).join('')}</div>
    <p class="small muted" style="margin:0">${info}</p>`}
    ${lvlSeg}
    ${RW.msg?`<p class="small fb bad">${esc(RW.msg)}</p>`:''}
@@ -3347,14 +3410,14 @@ function rwCtl(){const el=$('#rw-ctl');if(!el||!RW.r)return;const r=RW.r,tgt=rif
    ${RW.sum&&!RW.run&&!d?rwSumHTML():''}
    <div class="rw-speed"><label class="lab" for="rw-bpm">Speed</label><button class="btn small" data-rw="slower" aria-label="Slower">−</button><input id="rw-bpm" class="rw-bpmin" type="number" inputmode="numeric" min="30" max="240" value="${RW.bpm}" aria-label="Tempo in bpm"><span class="small">bpm</span><button class="btn small" data-rw="faster" aria-label="Faster">+</button><span class="small muted">target ${tgt}</span></div>
    <input id="rw-bpmr" class="rw-bpmr" type="range" min="30" max="${Math.max(200,tgt+20)}" step="1" value="${RW.bpm}" aria-label="Tempo slider">
-   ${RW.drill?'':RW.lp?`<div class="rw-drill"><p class="eyebrow" style="margin:0">Looping a part</p><p style="margin:4px 0"><b>${esc(RW.lp.label)}</b> of ${esc(RW.base.name)} repeats until you stop.</p>
+   ${RW.drill||RW.lad?'':RW.lp?`<div class="rw-drill"><p class="eyebrow" style="margin:0">Looping a part</p><p style="margin:4px 0"><b>${esc(RW.lp.label)}</b> of ${esc(RW.base.name)} repeats until you stop.</p>
      <button class="btn small ghost" data-rw="loopend">Back to the full riff</button></div>`
    :`<details class="rw-loop" ${RW.loopOpen?'open':''}><summary>Loop a part of the riff</summary>
      <div class="rw-lsel"><label class="lab" for="rw-la">From</label><select id="rw-la">${RW.gs.map((g,k)=>`<option value="${k}" ${k===(RW.la|0)?'selected':''}>${esc(rwGLabel(g,k))}</option>`).join('')}</select>
      <label class="lab" for="rw-lb">To</label><select id="rw-lb">${RW.gs.map((g,k)=>`<option value="${k}" ${k===(RW.lb==null?RW.gs.length-1:RW.lb)?'selected':''}>${esc(rwGLabel(g,k))}</option>`).join('')}</select></div>
      <button class="btn small pri" data-rw="loopgo">Loop this part</button>
      <p class="small muted" style="margin:0">Notes are numbered in the order they reach the line. Pick the first and last note of the part you want, and it repeats on its own with the same mode and speed.</p></details>`}
-   ${d?'':`<div class="chips">
+   ${d||RW.lad?'':`<div class="chips">
     ${RW.mode==='score'&&!RW.lp?`<button class="chip" data-rw="ladder" aria-pressed="${RW.ladder}">Level up after 3 stars: ${RW.ladder?'on':'off'}</button>`:''}
     ${band&&RW.mode!=='wait'?`<button class="chip" data-rw="band" aria-pressed="${RW.band}">Band backing: ${RW.band?'on':'off'}</button>`:''}
     ${RW.mode==='watch'?`<button class="chip" data-rw="guide" aria-pressed="${RW.guide}">Riff sound: ${RW.guide?'on':'off'}</button>`:''}
@@ -3391,6 +3454,9 @@ document.addEventListener('click',e=>{const o=e.target.closest('[data-rwopen]');
   if(k==='exitdrill'){rwStop(true);rwEndDrill(false)}
   if(k==='slower'||k==='faster'){rwSetBpm(RW.bpm+(k==='faster'?5:-5));rwCtl()}
   if(k==='loopgo')rwStartLoop();
+  if(k==='ladgo'){if((rwGet(RW.r.id).lad||{}).done){const id=RW.r.id;data.rway[id]=Object.assign({},rwGet(id));delete data.rway[id].lad;Store.save()}rwLadStart()}
+  if(k==='ladexit')rwLadExit();
+  if(k==='phones'){RW.ladPhones=!RW.ladPhones;data.ladPhones=RW.ladPhones;Store.save();if(RW.run)rwRestartPlayer();rwCtl()}
   if(k==='loopend')rwEndLoop();
   if(k==='ladder'){RW.ladder=!RW.ladder;rwCtl()}
   if(k==='band'){RW.band=!RW.band;if(RW.run){rwStop(true);rwStart()}else rwCtl()}
@@ -3402,7 +3468,7 @@ document.addEventListener('change',e=>{if(!RW.open)return;const id=e.target.id;
   if(id==='rw-bpmr'){rwSetBpm(e.target.value);rwCtl()}
   if(id==='rw-la'){RW.la=+e.target.value;if(RW.lb!=null&&RW.lb<RW.la)RW.lb=RW.la;rwCtl()}
   if(id==='rw-lb'){RW.lb=+e.target.value;if(RW.lb<(RW.la|0))RW.la=RW.lb;rwCtl()}});
-document.addEventListener('toggle',e=>{if(e.target.classList&&e.target.classList.contains('rw-loop'))RW.loopOpen=e.target.open},true);
+document.addEventListener('toggle',e=>{if(e.target.classList&&e.target.classList.contains('rw-loop')&&!e.target.classList.contains('rw-ladin'))RW.loopOpen=e.target.open},true);
 document.addEventListener('keydown',e=>{if(e.target.id==='rw-bpm'&&e.key==='Enter'){e.target.blur()}});
 (function(){let d=null;
   document.addEventListener('pointerdown',e=>{if(!RW.open||e.target.id!=='rw-c'||RW.stall)return;d={x:e.clientX,pos:RW.pos||0,moved:false,id:e.pointerId}});
@@ -3422,7 +3488,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&RW.run)rwS
   document.body.appendChild(h)})();
 
 /* ================= UPDATES: the home-screen copy picks up each new GitHub deploy ================= */
-const BUILD='20261121152818';
+const BUILD='20261215181505';
 const UPD={last:0,shown:false};
 function updBusy(){return (typeof RW!=='undefined'&&RW.run)||(typeof Player!=='undefined'&&Player.on)||(typeof MIC!=='undefined'&&MIC.on)}
 function updGo(v){try{const a=JSON.parse(localStorage.getItem('coach-upd')||'{}');localStorage.setItem('coach-upd',JSON.stringify({v,n:a.v===v?(a.n||0)+1:1}))}catch(e){}
@@ -3631,7 +3697,7 @@ function mergeData(o){if(!o||typeof o!=='object')throw new Error('bad');let adde
     if(e.note&&e.note!==m.note&&!(m.note||'').includes(e.note)){m.note=m.note?m.note+' / '+e.note:e.note;added++}});
   const obj=(k,pick)=>{const a=Object.assign({},data[k]||{});Object.entries(o[k]||{}).forEach(([kk,v])=>{if(!(kk in a)){a[kk]=v;added++}else{const w=pick?pick(a[kk],v):a[kk];if(K(w)!==K(a[kk])){a[kk]=w;added++}}});data[k]=a};
   obj('loopDone',(x,y)=>x<y?x:y);obj('rep',(x,y)=>(y.d||'')>(x.d||'')?y:x);obj('spots',(x,y)=>y.bpm>x.bpm?y:x);obj('self');obj('chal');obj('weekHits');obj('critHits');
-  obj('badges',(x,y)=>x<y?x:y);obj('jstages',(x,y)=>x<y?x:y);obj('impro',(x,y)=>x<y?x:y);obj('rmastered',(x,y)=>x<y?x:y);obj('videos',(x,y)=>x||y);obj('rway',(x,y)=>{const a=Object.assign({},x),hi=(y.best||0)>(x.best||0);['bpm','s3'].forEach(k=>{if((y[k]||0)>(a[k]||0))a[k]=y[k]});if(hi){a.best=y.best;a.bb=y.bb}return a});obj('rschool',(x,y)=>Object.assign({},y,x));obj('jmanual',(x,y)=>x<y?x:y);obj('comp');obj('nstats',(x,y)=>y[0]>x[0]?y:x);obj('songEdits');
+  obj('badges',(x,y)=>x<y?x:y);obj('jstages',(x,y)=>x<y?x:y);obj('impro',(x,y)=>x<y?x:y);obj('rmastered',(x,y)=>x<y?x:y);obj('videos',(x,y)=>x||y);obj('rway',(x,y)=>{const a=Object.assign({},x),hi=(y.best||0)>(x.best||0);const lr=l=>l?(l.done?1e6:(l.bars||0)*1000+(l.st||0)*100+(l.pct||0)):-1;if(lr(y.lad)>lr(a.lad))a.lad=y.lad;['bpm','s3'].forEach(k=>{if((y[k]||0)>(a[k]||0))a[k]=y[k]});if(hi){a.best=y.best;a.bb=y.bb}return a});obj('rschool',(x,y)=>Object.assign({},y,x));obj('jmanual',(x,y)=>x<y?x:y);obj('comp');obj('nstats',(x,y)=>y[0]>x[0]?y:x);obj('songEdits');
   {const ea=data.ear||{},eb=o.ear||{};const seen=new Set((ea.call||[]).map(K));const add=(eb.call||[]).filter(x=>!seen.has(K(x)));
     data.ear=Object.assign({},ea,{call:(ea.call||[]).concat(add).slice(-200),callLevel:Math.max(ea.callLevel||2,eb.callLevel||2)});added+=add.length}
   if((o.level||1)>data.level){data.level=o.level;data.levelStart=o.levelStart;added++}
